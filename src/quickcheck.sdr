@@ -155,10 +155,14 @@ pub verified def genChooseInt(lo: Int, hi: Int): Gen Int =
             let lo64 = intToI64(lo);
             let hi64 = intToI64(hi);
             let span64 = hi64 - lo64 + intToI64(1);
-            let (v, r2) = nextI64(rng);
-            let pos = v >>> 1;
-            let off = pos % span64;
-            (i64ToInt(lo64 + off), r2)
+            if (span64 > intToI64(0)) {
+                let (v, r2) = nextI64(rng);
+                let pos = v >>> 1;
+                let off = pos % span64;
+                (i64ToInt(lo64 + off), r2)
+            } else {
+                runGen(genChooseInt64(lo64, hi64), rng, 0)
+            }
         }
     )
 
@@ -572,7 +576,7 @@ verified def shrinkIntVal(n: Int): List Int =
         // Binary halving: n - n/2, n - n/4, ..., n - 1
         let d = cellNew(n / 2);
         while (cellGet(d) != 0)
-            invariant cellGet(d) >= -1073741824 && cellGet(d) <= 1073741823
+            invariant cellGet(d) >= -4611686018427387904 && cellGet(d) <= 4611686018427387903
             decreases if (cellGet(d) >= 0) cellGet(d) else 0 - cellGet(d)
         {
             let cand = n - cellGet(d);
@@ -1208,11 +1212,12 @@ pub verified def quickCheckWith(cfg: CheckConfig, prop: Property): CheckResult =
     };
     let targetTests64 = intToI64(targetTests);
     let effDiscardRatio64 = intToI64(effDiscardRatio);
-    let maxDiscards64 = if (effDiscardRatio64 > intToI64(0) && targetTests64 > int64Max() / effDiscardRatio64) {
+    let rawMaxDiscards64 = if (effDiscardRatio64 > intToI64(0) && targetTests64 > int64Max() / effDiscardRatio64) {
         int64Max()
     } else {
         targetTests64 * effDiscardRatio64
     };
+    let maxDiscards64 = if (rawMaxDiscards64 < intToI64(0)) int64Max() else rawMaxDiscards64;
     quickCheckLoop(cfg, effCfg, prop, targetTests, effMaxSize, effMaxShrinks, maxDiscards64, 0, intToI64(0), fromSeed(cfg.seed))
 }
 
