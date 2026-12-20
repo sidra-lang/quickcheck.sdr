@@ -102,16 +102,16 @@ pub verified def genBind(ga: Gen a, k: a -> Gen b): Gen b =
         runGen(k(a), r1, sz)
     })
 
-pub instance Functor Gen {
+instance Functor Gen {
     def fmap(g, f) = genMap(f, g)
 }
 
-pub instance Applicative Gen {
+instance Applicative Gen {
     def pure(x) = genPure(x)
     def ap(gf, ga) = genAp(gf, ga)
 }
 
-pub instance Monad Gen {
+instance Monad Gen {
     def (>>=)(ga, k) = genBind(ga, k)
 }
 
@@ -398,17 +398,17 @@ pub verified def genString(): Gen String =
 
 /// Human-readable formatting for QuickCheck counterexample reports.
 pub concept Show a {
-    show: a -> String
+    def show: a -> String
 }
 
 /// Types that provide a default random generator for property-based testing.
 pub concept Arbitrary a {
-    arbitrary: () -> Gen a
+    def arbitrary: () -> Gen a
 }
 
 /// Types whose values can be systematically simplified toward minimal counterexamples.
 pub concept Shrink a {
-    shrink: a -> List a
+    def shrink: a -> List a
 }
 
 // ============================================================================
@@ -441,11 +441,11 @@ instance Show Int {
     def show(n) = intToStr(n)
 }
 
-pub instance Show Bool {
+instance Show Bool {
     def show(b) = boolToStr(b)
 }
 
-pub instance Show Char {
+instance Show Char {
     def show(c) = {
         let buf = bufNew();
         bufPushByte(buf, 39);
@@ -464,7 +464,7 @@ verified def pushEscapedStringBody(buf: std.buf.StringBuf, s: String, len: Int, 
         pushEscapedStringBody(buf, s, len, i + 1)
     }
 
-pub instance Show String {
+instance Show String {
     def show(s) = {
         let buf = bufNew();
         bufPushByte(buf, 34);
@@ -474,32 +474,32 @@ pub instance Show String {
     }
 }
 
-pub instance (Show a) => Show (List a) {
+instance (Show a) => Show (List a) {
     def show(xs) = "[" + strJoin(listMap(xs, (x) -> show(x)), ", ") + "]"
 }
 
-pub instance (Show a) => Show (Option a) {
+instance (Show a) => Show (Option a) {
     def show(opt) = match opt {
         None -> "None",
         Some(x) -> "Some(" + show(x) + ")",
     }
 }
 
-pub instance (Show a, Show e) => Show (Result a e) {
+instance (Show a, Show e) => Show (Result a e) {
     def show(res) = match res {
         Ok(x) -> "Ok(" + show(x) + ")",
         Err(e) -> "Err(" + show(e) + ")",
     }
 }
 
-pub instance (Show a, Show b) => Show (a, b) {
+instance (Show a, Show b) => Show (a, b) {
     def show(p) = {
         let (a, b) = p;
         "(" + show(a) + ", " + show(b) + ")"
     }
 }
 
-pub instance (Show a, Show b, Show c) => Show (a, b, c) {
+instance (Show a, Show b, Show c) => Show (a, b, c) {
     def show(t) = {
         let (a, b, c) = t;
         "(" + show(a) + ", " + show(b) + ", " + show(c) + ")"
@@ -510,7 +510,7 @@ pub instance (Show a, Show b, Show c) => Show (a, b, c) {
 // `Arbitrary` Instances
 // ============================================================================
 
-pub instance Arbitrary Int {
+instance Arbitrary Int {
     def arbitrary() =
         genSized((sz) -> {
             let bound = clampSize(sz);
@@ -526,35 +526,35 @@ pub instance Arbitrary Int {
         })
 }
 
-pub instance Arbitrary Bool {
+instance Arbitrary Bool {
     def arbitrary() = genBool()
 }
 
-pub instance Arbitrary Char {
+instance Arbitrary Char {
     def arbitrary() = genChar()
 }
 
-pub instance Arbitrary String {
+instance Arbitrary String {
     def arbitrary() = genString()
 }
 
-pub instance (Arbitrary a) => Arbitrary (List a) {
+instance (Arbitrary a) => Arbitrary (List a) {
     def arbitrary() = genList(arbitrary())
 }
 
-pub instance (Arbitrary a) => Arbitrary (Option a) {
+instance (Arbitrary a) => Arbitrary (Option a) {
     def arbitrary() = genOption(arbitrary())
 }
 
-pub instance (Arbitrary a, Arbitrary e) => Arbitrary (Result a e) {
+instance (Arbitrary a, Arbitrary e) => Arbitrary (Result a e) {
     def arbitrary() = genResult(arbitrary(), arbitrary())
 }
 
-pub instance (Arbitrary a, Arbitrary b) => Arbitrary (a, b) {
+instance (Arbitrary a, Arbitrary b) => Arbitrary (a, b) {
     def arbitrary() = genZip(arbitrary(), arbitrary())
 }
 
-pub instance (Arbitrary a, Arbitrary b, Arbitrary c) => Arbitrary (a, b, c) {
+instance (Arbitrary a, Arbitrary b, Arbitrary c) => Arbitrary (a, b, c) {
     def arbitrary() = genZip3(arbitrary(), arbitrary(), arbitrary())
 }
 
@@ -810,41 +810,41 @@ verified def shrinkListWith(xs: List a, shrinkElem: a -> List a): List (List a) 
     }
 }
 
-pub instance Shrink Int {
+instance Shrink Int {
     def shrink(n) = shrinkIntVal(n)
 }
 
-pub instance Shrink Bool {
+instance Shrink Bool {
     def shrink(b) = if (b) [false] else Nil
 }
 
-pub instance Shrink Char {
+instance Shrink Char {
     def shrink(c) = shrinkCharVal(c)
 }
 
-pub instance Shrink String {
+instance Shrink String {
     def shrink(s) = shrinkStringVal(s)
 }
 
-pub instance (Shrink a) => Shrink (List a) {
+instance (Shrink a) => Shrink (List a) {
     def shrink(xs) = shrinkListWith(xs, (x) -> shrink(x))
 }
 
-pub instance (Shrink a) => Shrink (Option a) {
+instance (Shrink a) => Shrink (Option a) {
     def shrink(opt) = match opt {
         None -> Nil,
         Some(x) -> Cons(None, listMap(shrink(x), (x2) -> Some(x2))),
     }
 }
 
-pub instance (Shrink a, Shrink e) => Shrink (Result a e) {
+instance (Shrink a, Shrink e) => Shrink (Result a e) {
     def shrink(res) = match res {
         Ok(x) -> listMap(shrink(x), (x2) -> Ok(x2)),
         Err(e) -> listMap(shrink(e), (e2) -> Err(e2)),
     }
 }
 
-pub instance (Shrink a, Shrink b) => Shrink (a, b) {
+instance (Shrink a, Shrink b) => Shrink (a, b) {
     def shrink(p) = {
         let (a, b) = p;
         let sa = listMap(shrink(a), (a2) -> (a2, b));
@@ -853,7 +853,7 @@ pub instance (Shrink a, Shrink b) => Shrink (a, b) {
     }
 }
 
-pub instance (Shrink a, Shrink b, Shrink c) => Shrink (a, b, c) {
+instance (Shrink a, Shrink b, Shrink c) => Shrink (a, b, c) {
     def shrink(t) = {
         let (a, b, c) = t;
         let sa = listMap(shrink(a), (a2) -> (a2, b, c));
