@@ -6,7 +6,6 @@ use std.list.{listLen, listRev, listAppend, listMap, listNth}
 use std.rand.{Rng, fromSeed, fromIntSeed, fromEntropy, nextI64, nextInt, nextBool}
 use std.str.{intToStr, i64ToStr, boolToStr, strJoin}
 use std.buf.{bufNew, bufPushByte, bufPushChar, bufPushStr, bufToString}
-use std.control.{Functor, Applicative, Monad}
 use sys.io.eprintLn
 use sys.proc.exit
 
@@ -101,19 +100,6 @@ pub verified def genBind(ga: Gen a, k: a -> Gen b): Gen b =
         let (a, r1) = runGen(ga, rng, sz);
         runGen(k(a), r1, sz)
     })
-
-instance Functor Gen {
-    def fmap(g, f) = genMap(f, g)
-}
-
-instance Applicative Gen {
-    def pure(x) = genPure(x)
-    def ap(gf, ga) = genAp(gf, ga)
-}
-
-instance Monad Gen {
-    def (>>=)(ga, k) = genBind(ga, k)
-}
 
 /// Combine two generators into a 2-tuple generator.
 pub verified def genZip(ga: Gen a, gb: Gen b): Gen (a, b) =

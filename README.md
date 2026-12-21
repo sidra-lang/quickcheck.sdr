@@ -4,7 +4,7 @@ Pure-Sidra property-based testing and automatic shrinking library for `native`, 
 
 ## Highlights
 
-- **Composable `Gen a` generators**: Deterministic SplitMix64-backed PRNG (`std.rand.Rng`) with `Functor`, `Applicative`, and `Monad` instances (`<$>`, `<*>`, `>>=`, `pure`), plus `genMap`, `genBind`, `genChooseInt`, `genChooseInt64`, `genOneOf`, `genElements`, `genFrequency`, `genList`, `genNonEmptyList`, `genOption`, `genResult`, `genString`, `genStringOf`, `genSized`, `genResize`, `genScale`, and `genSuchThat`.
+- **Composable `Gen a` generators**: Deterministic SplitMix64-backed PRNG (`std.rand.Rng`) with `genPure`, `genAp`, `genMap`, `genBind`, `genChooseInt`, `genChooseInt64`, `genOneOf`, `genElements`, `genFrequency`, `genList`, `genNonEmptyList`, `genOption`, `genResult`, `genString`, `genStringOf`, `genSized`, `genResize`, `genScale`, and `genSuchThat`.
 - **Open `Arbitrary`, `Shrink`, and `Show` Concepts**: Out-of-the-box instances for `Int`, `Int64`, `Bool`, `Char`, `String`, `List a`, `Option a`, `Result a e`, 2-tuples `(a, b)`, and 3-tuples `(a, b, c)`.
 - **Automatic minimal shrinking**: Binary-halving integer shrinking, chunk-removal + element shrinking for `List` and `String`, and strictly well-founded `Char` simplification automatically reduce counterexamples to minimal failing inputs.
 - **Deterministic reproduction & clear reports**: `quickCheck` / `quickCheckWith` / `assertQuickCheck` report the reproduction `seed`, test count, shrink count, original counterexample, and minimal counterexample.

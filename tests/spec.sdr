@@ -22,7 +22,6 @@ use std.result.{Result, Ok, Err, mapResult}
 use std.list.{listLen, listRev, listAppend, listMap, listFold}
 use std.str.{intToStr, strContains}
 use std.buf.{bufNew, bufPushByte, bufToString}
-use std.control.{(<$>), (<*>), (>>=), pure}
 use sys.io.eprintLn
 use sys.proc.exit
 
@@ -178,12 +177,14 @@ def main(): Void = {
     assertEqInt("genResize", 5, genSample(genResize(5, sizedGen), intToI64(1), 99));
     assertEqInt("genScale", 20, genSample(genScale((s) -> s * 2, sizedGen), intToI64(1), 10));
 
-    // Functor / Applicative / Monad instances on Gen
-    let addGen = ((a: Int) -> (b: Int) -> a + b) <$> pure(15) <*> pure(27);
-    assertEqInt("gen_applicative", 42, genSample(addGen, intToI64(1), 10));
-    let bindGen = genChooseInt(1, 5) >>= (n) -> genListOfLen(n, genPure(n));
+    // genMap / genAp / genBind combinators on Gen
+    let mappedGen = genMap((n: Int) -> n * 2, genPure(21));
+    assertEqInt("gen_map", 42, genSample(mappedGen, intToI64(1), 10));
+    let addGen = genAp(genMap((a: Int) -> (b: Int) -> a + b, genPure(15)), genPure(27));
+    assertEqInt("gen_ap", 42, genSample(addGen, intToI64(1), 10));
+    let bindGen = genBind(genChooseInt(1, 5), (n) -> genListOfLen(n, genPure(n)));
     let boundList = genSample(bindGen, intToI64(7), 10);
-    assertTrue("gen_monad_len", listLen(boundList) >= 1 && listLen(boundList) <= 5);
+    assertTrue("gen_bind_len", listLen(boundList) >= 1 && listLen(boundList) <= 5);
 
     // genSuchThat
     let evenOpt = genSample(genSuchThat(genChooseInt(1, 100), (n) -> n % 2 == 0), intToI64(3), 10);
