@@ -2,7 +2,8 @@
 
 use std.option.{Option, Some, None}
 use std.result.{Result, Ok, Err}
-use std.list.{listLen, listRev, listAppend, listMap, listNth}
+use std.list.{listRev, listAppend}
+use std.control.{len, map, lookup}
 use std.rand.{Rng, fromSeed, fromIntSeed, fromEntropy, nextI64, nextInt, nextBool}
 use std.str.{intToStr, i64ToStr, boolToStr, strJoin}
 use std.buf.{bufNew, bufPushByte, bufPushChar, bufPushStr, bufToString}
@@ -222,12 +223,12 @@ pub verified def genAsciiAlphaNum(): Gen Char =
 /// Uniformly pick one generator from a non-empty list of generators.
 pub verified def genOneOf(gs: List (Gen a)): Gen a =
     Gen((rng, sz) -> {
-        let len = listLen(gs);
+        let len = len(gs);
         if (len <= 0) {
             panicGen("genOneOf called with empty list")
         } else {
             let (idx, r1) = nextInt(rng, len);
-            match listNth(gs, idx) {
+            match lookup(gs, idx) {
                 Some(g) -> runGen(g, r1, sz),
                 None -> panicGen("genOneOf index out of bounds"),
             }
@@ -237,12 +238,12 @@ pub verified def genOneOf(gs: List (Gen a)): Gen a =
 /// Uniformly pick one element from a non-empty list of values.
 pub verified def genElements(xs: List a): Gen a =
     Gen((rng, _) -> {
-        let len = listLen(xs);
+        let len = len(xs);
         if (len <= 0) {
             panicGen("genElements called with empty list")
         } else {
             let (idx, r1) = nextInt(rng, len);
-            match listNth(xs, idx) {
+            match lookup(xs, idx) {
                 Some(x) -> (x, r1),
                 None -> panicGen("genElements index out of bounds"),
             }
@@ -461,7 +462,7 @@ instance Show String {
 }
 
 instance (Show a) => Show (List a) {
-    def show(xs) = "[" + strJoin(listMap(xs, (x) -> show(x)), ", ") + "]"
+    def show(xs) = "[" + strJoin(map(xs, (x) -> show(x)), ", ") + "]"
 }
 
 instance (Show a) => Show (Option a) {
@@ -763,26 +764,26 @@ verified def shrinkListElems(prefixRev: List a, rest: List a, shrinkElem: a -> L
     }
 
 verified def shrinkListWith(xs: List a, shrinkElem: a -> List a): List (List a) = {
-    let len = listLen(xs);
-    if (len == 0) Nil
+    let xsLen = len(xs);
+    if (xsLen == 0) Nil
     else {
         let acc = cellNew(Nil);
         // 1. Try Nil immediately
         cellSet(acc, Cons(Nil, cellGet(acc)));
-        // 2. Chunk removals of size len/2, len/4, ..., 1
-        let k = cellNew(len / 2);
+        // 2. Chunk removals of size xsLen/2, xsLen/4, ..., 1
+        let k = cellNew(xsLen / 2);
         while (cellGet(k) > 0)
-            invariant 0 <= cellGet(k) && cellGet(k) <= len
+            invariant 0 <= cellGet(k) && cellGet(k) <= xsLen
             decreases cellGet(k)
         {
             let chunk = cellGet(k);
             let pos = cellNew(0);
-            while (cellGet(pos) <= len - chunk)
-                invariant 0 <= cellGet(pos) && cellGet(pos) <= len
-                decreases len - cellGet(pos)
+            while (cellGet(pos) <= xsLen - chunk)
+                invariant 0 <= cellGet(pos) && cellGet(pos) <= xsLen
+                decreases xsLen - cellGet(pos)
             {
                 let cand = listRemoveChunk(xs, cellGet(pos), chunk);
-                if (listLen(cand) > 0 && listLen(cand) < len) {
+                if (len(cand) > 0 && len(cand) < xsLen) {
                     cellSet(acc, Cons(cand, cellGet(acc)))
                 } else ();
                 cellSet(pos, cellGet(pos) + chunk)
@@ -819,22 +820,22 @@ instance (Shrink a) => Shrink (List a) {
 instance (Shrink a) => Shrink (Option a) {
     def shrink(opt) = match opt {
         None -> Nil,
-        Some(x) -> Cons(None, listMap(shrink(x), (x2) -> Some(x2))),
+        Some(x) -> Cons(None, map(shrink(x), (x2) -> Some(x2))),
     }
 }
 
 instance (Shrink a, Shrink e) => Shrink (Result a e) {
     def shrink(res) = match res {
-        Ok(x) -> listMap(shrink(x), (x2) -> Ok(x2)),
-        Err(e) -> listMap(shrink(e), (e2) -> Err(e2)),
+        Ok(x) -> map(shrink(x), (x2) -> Ok(x2)),
+        Err(e) -> map(shrink(e), (e2) -> Err(e2)),
     }
 }
 
 instance (Shrink a, Shrink b) => Shrink (a, b) {
     def shrink(p) = {
         let (a, b) = p;
-        let sa = listMap(shrink(a), (a2) -> (a2, b));
-        let sb = listMap(shrink(b), (b2) -> (a, b2));
+        let sa = map(shrink(a), (a2) -> (a2, b));
+        let sb = map(shrink(b), (b2) -> (a, b2));
         listAppend(sa, sb)
     }
 }
@@ -842,9 +843,9 @@ instance (Shrink a, Shrink b) => Shrink (a, b) {
 instance (Shrink a, Shrink b, Shrink c) => Shrink (a, b, c) {
     def shrink(t) = {
         let (a, b, c) = t;
-        let sa = listMap(shrink(a), (a2) -> (a2, b, c));
-        let sb = listMap(shrink(b), (b2) -> (a, b2, c));
-        let sc = listMap(shrink(c), (c2) -> (a, b, c2));
+        let sa = map(shrink(a), (a2) -> (a2, b, c));
+        let sb = map(shrink(b), (b2) -> (a, b2, c));
+        let sc = map(shrink(c), (c2) -> (a, b, c2));
         listAppend(sa, listAppend(sb, sc))
     }
 }

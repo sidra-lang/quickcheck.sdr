@@ -19,7 +19,8 @@ use quickcheck.{
 }
 use std.option.{Option, Some, None, mapOption}
 use std.result.{Result, Ok, Err, mapResult}
-use std.list.{listLen, listRev, listAppend, listMap, listFold}
+use std.list.{listRev, listAppend}
+use std.control.{len, map, foldl}
 use std.str.{intToStr, strContains}
 use std.buf.{bufNew, bufPushByte, bufToString}
 use sys.io.eprintLn
@@ -66,7 +67,7 @@ def isSorted(xs: List Int): Bool = match xs {
 }
 
 def listSum(xs: List Int): Int =
-    listFold(xs, 0, (acc, x) -> acc + x)
+    foldl(xs, 0, (acc, x) -> acc + x)
 
 def listContainsInt(xs: List Int, target: Int): Bool = match xs {
     Nil -> false,
@@ -83,7 +84,7 @@ def main(): Void = {
     // 1. Generator Distribution & Combinators
     // ========================================================================
     let samples = genSamples(genChooseInt(-10, 10), intToI64(12345), 20, 400);
-    assertEqInt("choose_count", 400, listLen(samples));
+    assertEqInt("choose_count", 400, len(samples));
     let sawNeg = cellNew(false);
     let sawZero = cellNew(false);
     let sawPos = cellNew(false);
@@ -109,39 +110,39 @@ def main(): Void = {
 
     // Full 32-bit range safety (no Int overflow in span calculation)
     let wideSamples = genSamples(genChooseInt(-2000000000, 2000000000), intToI64(99), 10, 50);
-    assertEqInt("wide_choose_count", 50, listLen(wideSamples));
+    assertEqInt("wide_choose_count", 50, len(wideSamples));
 
     // Bool balance check
     let bools = genSamples(genBool(), intToI64(777), 10, 200);
-    let trueCount = listFold(bools, 0, (acc, b) -> if (b) acc + 1 else acc);
+    let trueCount = foldl(bools, 0, (acc, b) -> if (b) acc + 1 else acc);
     assertTrue("bool_balance", trueCount >= 60 && trueCount <= 140);
 
     // Weighted frequency distribution check (9:1)
     let freqGen = genFrequency([(9, genPure(1)), (1, genPure(2))]);
     let freqSamples = genSamples(freqGen, intToI64(2026), 10, 300);
-    let ones = listFold(freqSamples, 0, (acc, x) -> if (x == 1) acc + 1 else acc);
+    let ones = foldl(freqSamples, 0, (acc, x) -> if (x == 1) acc + 1 else acc);
     assertTrue("freq_weighted_heavy", ones >= 230 && ones < 300);
 
     // Regression: genFrequency must sum weights in Int64 without 32-bit Int overflow
     let hugeFreqGen = genFrequency([(2147483647, genPure(1)), (1, genPure(2))]);
     let hugeFreqSamples = genSamples(hugeFreqGen, intToI64(42), 10, 64);
-    assertEqInt("huge_freq_count", 64, listLen(hugeFreqSamples));
-    let hugeFreqOnes = listFold(hugeFreqSamples, 0, (acc, x) -> if (x == 1) acc + 1 else acc);
+    assertEqInt("huge_freq_count", 64, len(hugeFreqSamples));
+    let hugeFreqOnes = foldl(hugeFreqSamples, 0, (acc, x) -> if (x == 1) acc + 1 else acc);
     assertTrue("huge_freq_valid", hugeFreqOnes >= 60);
 
     // Regression: genChooseInt64 asymmetric cross-zero range [-1, 2^62] must be unbiased
     let hi62 = intToI64(1) << 62;
     let crossZeroSamples = genSamples(genChooseInt64(intToI64(-1), hi62), intToI64(42), 10, 256);
-    let negOneCount = listFold(crossZeroSamples, 0, (acc, x) -> if (x == intToI64(-1)) acc + 1 else acc);
-    let largePosCount = listFold(crossZeroSamples, 0, (acc, x) -> if (x > (intToI64(1) << 60)) acc + 1 else acc);
-    let inBounds64 = listFold(crossZeroSamples, true, (ok, x) -> ok && x >= intToI64(-1) && x <= hi62);
+    let negOneCount = foldl(crossZeroSamples, 0, (acc, x) -> if (x == intToI64(-1)) acc + 1 else acc);
+    let largePosCount = foldl(crossZeroSamples, 0, (acc, x) -> if (x > (intToI64(1) << 60)) acc + 1 else acc);
+    let inBounds64 = foldl(crossZeroSamples, true, (ok, x) -> ok && x >= intToI64(-1) && x <= hi62);
     assertTrue("i64_cross_zero_in_bounds", inBounds64);
     assertTrue("i64_cross_zero_no_neg_bias", negOneCount <= 5);
     assertTrue("i64_cross_zero_has_large_pos", largePosCount >= 100);
 
     // Small asymmetric cross-zero range [-1, 9]: -1 should occur ~10% of the time, not ~50%
     let smallCross = genSamples(genChooseInt64(intToI64(-1), intToI64(9)), intToI64(42), 10, 1000);
-    let smallNegOnes = listFold(smallCross, 0, (acc, x) -> if (x == intToI64(-1)) acc + 1 else acc);
+    let smallNegOnes = foldl(smallCross, 0, (acc, x) -> if (x == intToI64(-1)) acc + 1 else acc);
     assertTrue("i64_small_cross_unbiased", smallNegOnes >= 50 && smallNegOnes <= 160);
 
     // Regression: Show Char / Show String escape non-printable bytes as fixed 2-digit hex \xHH
@@ -159,7 +160,7 @@ def main(): Void = {
     // Regression: Arbitrary Int with large size (> 214748364) saturates wide bound instead of overflowing
     let arbIntGen: Gen Int = arbitrary();
     let bigSizeInts = genSamples(arbIntGen, intToI64(42), 300000000, 200);
-    let beyondBound = listFold(
+    let beyondBound = foldl(
         bigSizeInts,
         0,
         (acc, x) -> if (x > 300000000 || x < -300000000) acc + 1 else acc
@@ -184,7 +185,7 @@ def main(): Void = {
     assertEqInt("gen_ap", 42, genSample(addGen, intToI64(1), 10));
     let bindGen = genBind(genChooseInt(1, 5), (n) -> genListOfLen(n, genPure(n)));
     let boundList = genSample(bindGen, intToI64(7), 10);
-    assertTrue("gen_bind_len", listLen(boundList) >= 1 && listLen(boundList) <= 5);
+    assertTrue("gen_bind_len", len(boundList) >= 1 && len(boundList) <= 5);
 
     // genSuchThat
     let evenOpt = genSample(genSuchThat(genChooseInt(1, 100), (n) -> n % 2 == 0), intToI64(3), 10);
@@ -194,7 +195,7 @@ def main(): Void = {
 
     // genNonEmptyList & genStringOf
     let nonEmpty = genSample(genNonEmptyList(genChooseInt(0, 9)), intToI64(11), 0);
-    assertTrue("genNonEmptyList_min1", listLen(nonEmpty) >= 1);
+    assertTrue("genNonEmptyList_min1", len(nonEmpty) >= 1);
     let alphaStr = genSample(genResize(12, genStringOf(genAsciiAlpha())), intToI64(13), 12);
     assertTrue("genStringOf_len", strLen(alphaStr) <= 12);
 
@@ -341,7 +342,7 @@ def main(): Void = {
     };
 
     // 3e. List Int -> length < 2 fails and shrinks to "[0, 0]"
-    let failListLen = quickCheckWith(cfg, forAll((xs: List Int) -> listLen(xs) < 2));
+    let failListLen = quickCheckWith(cfg, forAll((xs: List Int) -> len(xs) < 2));
     match failListLen {
         Failed { numTests: _, numShrinks: _, seed: _, config: _, reason: _, original: _, minimal } ->
             assertEqStr("shrink_list_len_min", "[0, 0]", minimal),
@@ -395,7 +396,7 @@ def main(): Void = {
     // 3j. 3-Tuple (Int, Bool, List Int) -> shrinks to "(4, true, [0])"
     let failTriple = quickCheckWith(cfg, forAll((t: (Int, Bool, List Int)) -> {
         let (n, b, xs) = t;
-        !(b && n > 3 && listLen(xs) >= 1)
+        !(b && n > 3 && len(xs) >= 1)
     }));
     match failTriple {
         Failed { numTests: _, numShrinks: _, seed: _, config: _, reason: _, original: _, minimal } ->
@@ -441,7 +442,7 @@ def main(): Void = {
         lawCfg,
         forAllOutcome((p: (List Int, List Int)) -> {
             let (xs, ys) = p;
-            propEq(listLen(xs) + listLen(ys), listLen(listAppend(xs, ys)))
+            propEq(len(xs) + len(ys), len(listAppend(xs, ys)))
         })
     );
 
@@ -452,7 +453,7 @@ def main(): Void = {
         forAll((xs: List Int) -> {
             let f = (x: Int) -> x * 2 + 1;
             let g = (x: Int) -> x - 3;
-            listEqInt(listMap(listMap(xs, f), g), listMap(xs, (x) -> g(f(x))))
+            listEqInt(map(map(xs, f), g), map(xs, (x) -> g(f(x))))
         })
     );
 
@@ -472,7 +473,7 @@ def main(): Void = {
         lawCfg,
         forAll((xs: List Int) -> {
             let s = sortInts(xs);
-            listLen(s) == listLen(xs) && listSum(s) == listSum(xs)
+            len(s) == len(xs) && listSum(s) == listSum(xs)
         })
     );
 
@@ -520,13 +521,13 @@ def main(): Void = {
     // ========================================================================
     // 5. Verified Contract & Boundary Regressions
     // ========================================================================
-    assertEqInt("neg_count_samples", 0, listLen(genSamples(genPure(1), intToI64(1), -10, -5)));
-    assertEqInt("neg_len_list", 0, listLen(genSample(genListOfLen(-3, genPure(1)), intToI64(1), 5)));
+    assertEqInt("neg_count_samples", 0, len(genSamples(genPure(1), intToI64(1), -10, -5)));
+    assertEqInt("neg_len_list", 0, len(genSample(genListOfLen(-3, genPure(1)), intToI64(1), 5)));
     assertEqInt("neg_size_string", 0, strLen(genSample(genString(), intToI64(1), -100)));
-    assertEqInt("shrink_empty_str", 0, listLen(shrink("")));
-    assertTrue("shrink_one_char_str", listLen(shrink("z")) > 0);
+    assertEqInt("shrink_empty_str", 0, len(shrink("")));
+    assertTrue("shrink_one_char_str", len(shrink("z")) > 0);
     let intMinShrinks = shrink(-2147483647 - 1);
-    assertTrue("shrink_int_min_nonempty", listLen(intMinShrinks) > 0);
+    assertTrue("shrink_int_min_nonempty", len(intMinShrinks) > 0);
     let clampedCfg = withMaxDiscardRatio(withMaxShrinks(withMaxSize(withNumTests(defaultConfig(), 0), -5), -2), 0);
     assertEqInt("cfg_clamped_num_tests", 1, clampedCfg.numTests);
     assertEqInt("cfg_clamped_max_size", 0, clampedCfg.maxSize);
