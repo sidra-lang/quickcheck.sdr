@@ -15,7 +15,7 @@ Add `quickcheck` to your `sidra.toml`:
 
 ```toml
 [deps]
-quickcheck = { git = "github.com/sidra-lang/quickcheck.sdr", version = "0.1.0" }
+quickcheck = { git = "github.com/sidra-lang/quickcheck.sdr", version = "0.2.0" }
 ```
 
 ## Quick Example
@@ -26,7 +26,8 @@ use quickcheck.{
     defaultConfig, withNumTests, withMaxSize, withSeed,
     formatCheckResult
 }
-use std.list.{listLen, listRev}
+use std.control.len
+use std.list.listRev
 
 def main(): Void = {
     // Assert a passing property (exits non-zero with shrunk counterexample on failure)
@@ -36,8 +37,8 @@ def main(): Void = {
     );
 
     // Inspect a failing property with custom seed and shrink report
-    let cfg = withSeed(withMaxSize(withNumTests(defaultConfig(), 200), 50), intToI64(42));
-    let res = quickCheckWith(cfg, forAll((xs: List Int) -> listLen(xs) < 2));
+    let cfg = withSeed(withMaxSize(withNumTests(defaultConfig(), 200), 50), 42);
+    let res = quickCheckWith(cfg, forAll((xs: List Int) -> len(xs) < 2));
     printLn(formatCheckResult("list_len_lt_2", res))
     // *** Failed! list_len_lt_2 (after 3 tests and 4 shrinks, seed=42):
     //   reason:    property falsified
