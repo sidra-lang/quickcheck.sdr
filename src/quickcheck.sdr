@@ -180,19 +180,12 @@ pub verified def genChooseInt64(lo: Int64, hi: Int64): Gen Int64 =
                 nextI64(rng)
             } else {
                 let mask = u64MaskFor(diff);
-                let curRng = cellNew(rng);
-                let out = cellNew(intToI64(0));
-                let done = cellNew(false);
-                while (!cellGet(done)) {
-                    let (v, r2) = nextI64(cellGet(curRng));
-                    cellSet(curRng, r2);
+                for (curRng = rng) {
+                    let (v, r2) = nextI64(curRng);
                     let cand = v & mask;
-                    if (u64Le(cand, diff)) {
-                        cellSet(out, lo + cand);
-                        cellSet(done, true)
-                    } else ()
-                };
-                (cellGet(out), cellGet(curRng))
+                    if (u64Le(cand, diff)) (lo + cand, r2)
+                    else continue(r2)
+                }
             }
         }
     )
@@ -553,26 +546,20 @@ instance (Arbitrary a, Arbitrary b, Arbitrary c) => Arbitrary (a, b, c) {
 verified def shrinkIntVal(n: Int): List Int =
     if (n == 0) Nil
     else {
-        let acc = cellNew(Nil);
-        // Try 0 first (fastest jump to minimal)
-        cellSet(acc, Cons(0, cellGet(acc)));
-        // If negative (and not INT_MIN), try positive counterpart
-        if (n < 0 && n != intMin()) {
-            cellSet(acc, Cons(0 - n, cellGet(acc)))
-        } else ();
+        let acc0 = Cons(0, Nil);
+        let acc1 = if (n < 0 && n != intMin()) Cons(0 - n, acc0) else acc0;
         // Binary halving: n - n/2, n - n/4, ..., n - 1
-        let d = cellNew(n / 2);
-        while (cellGet(d) != 0)
-            invariant cellGet(d) >= -4611686018427387904 && cellGet(d) <= 4611686018427387903
-            decreases if (cellGet(d) >= 0) cellGet(d) else 0 - cellGet(d)
+        for (d = n / 2, acc = acc1)
+            invariant d >= -4611686018427387904 && d <= 4611686018427387903
+            decreases if (d >= 0) d else 0 - d
         {
-            let cand = n - cellGet(d);
-            if (cand != 0 && cand != n) {
-                cellSet(acc, Cons(cand, cellGet(acc)))
-            } else ();
-            cellSet(d, cellGet(d) / 2)
-        };
-        listRev(cellGet(acc))
+            if (d == 0) listRev(acc)
+            else {
+                let cand = n - d;
+                let nextAcc = if (cand != 0 && cand != n) Cons(cand, acc) else acc;
+                continue(d / 2, nextAcc)
+            }
+        }
     }
 
 /// Shrink an `Int64` toward `0` via binary halving.
@@ -581,21 +568,17 @@ verified def shrinkInt64Val(n: Int64): List Int64 = {
     let two = intToI64(2);
     if (n == zero) Nil
     else {
-        let acc = cellNew(Nil);
-        cellSet(acc, Cons(zero, cellGet(acc)));
+        let acc0 = Cons(zero, Nil);
         let min64 = intToI64(1) << 63;
-        if (n < zero && n != min64) {
-            cellSet(acc, Cons(zero - n, cellGet(acc)))
-        } else ();
-        let d = cellNew(n / two);
-        while (cellGet(d) != zero) {
-            let cand = n - cellGet(d);
-            if (cand != zero && cand != n) {
-                cellSet(acc, Cons(cand, cellGet(acc)))
-            } else ();
-            cellSet(d, cellGet(d) / two)
-        };
-        listRev(cellGet(acc))
+        let acc1 = if (n < zero && n != min64) Cons(zero - n, acc0) else acc0;
+        for (d = n / two, acc = acc1) {
+            if (d == zero) listRev(acc)
+            else {
+                let cand = n - d;
+                let nextAcc = if (cand != zero && cand != n) Cons(cand, acc) else acc;
+                continue(d / two, nextAcc)
+            }
+        }
     }
 }
 
@@ -615,28 +598,23 @@ verified def shrinkCharVal(c: Char): List Char = {
     if (rank == 0) Nil
     else {
         let baseCodes = [97, 98, 99, 65, 48, 32];
-        let acc = cellNew(Nil);
-        let cur = cellNew(baseCodes);
-        let running = cellNew(true);
-        while (cellGet(running)) {
-            match cellGet(cur) {
-                Nil -> cellSet(running, false),
+        let acc0 = for (cur = baseCodes, acc = Nil) {
+            match cur {
+                Nil -> acc,
                 Cons(bc, rest) -> {
-                    if (charRank(bc) < rank) {
-                        cellSet(acc, Cons(intToChar(bc), cellGet(acc)))
-                    } else ();
-                    cellSet(cur, rest)
+                    let nextAcc = if (charRank(bc) < rank) Cons(intToChar(bc), acc) else acc;
+                    continue(rest, nextAcc)
                 },
             }
         };
         // Also step closer to 'a' or decrement code if strictly lower rank
-        if (code > 32) {
+        let acc1 = if (code > 32) {
             let prev = code - 1;
             if (charRank(prev) < rank && prev != 97 && prev != 98 && prev != 99 && prev != 65 && prev != 48 && prev != 32) {
-                cellSet(acc, Cons(intToChar(prev), cellGet(acc)))
-            } else ()
-        } else ();
-        listRev(cellGet(acc))
+                Cons(intToChar(prev), acc0)
+            } else acc0
+        } else acc0;
+        listRev(acc1)
     }
 }
 
@@ -665,52 +643,47 @@ verified def shrinkStringVal(s: String): List String = {
     let len = strLen(s);
     if (len == 0) Nil
     else {
-        let acc = cellNew(Nil);
         // 1. Try empty string immediately
-        cellSet(acc, Cons("", cellGet(acc)));
+        let acc0 = Cons("", Nil);
         // 2. Chunk removals of size len/2, len/4, ..., 1
-        let k = cellNew(len / 2);
-        if (cellGet(k) == 0 && len > 1) cellSet(k, 1) else ();
-        while (cellGet(k) > 0)
-            invariant 0 <= cellGet(k) && cellGet(k) <= len
-            decreases cellGet(k)
+        let k0 = if (len / 2 == 0 && len > 1) 1 else len / 2;
+        let acc1 = for (chunk = k0, acc = acc0)
+            invariant 0 <= chunk && chunk <= len
+            decreases chunk
         {
-            let chunk = cellGet(k);
-            let pos = cellNew(0);
-            while (cellGet(pos) <= len - chunk)
-                invariant 0 <= cellGet(pos) && cellGet(pos) <= len
-                decreases len - cellGet(pos)
-            {
-                let cand = stringRemoveRange(s, cellGet(pos), chunk);
-                if (strLen(cand) > 0 && strLen(cand) < len) {
-                    cellSet(acc, Cons(cand, cellGet(acc)))
-                } else ();
-                cellSet(pos, cellGet(pos) + chunk)
-            };
-            cellSet(k, chunk / 2)
+            if (chunk <= 0) acc
+            else {
+                let nextAcc = for (pos = 0, a = acc)
+                    invariant 0 <= pos && pos <= len
+                    decreases len - pos
+                {
+                    if (pos <= len - chunk) {
+                        let cand = stringRemoveRange(s, pos, chunk);
+                        let a2 = if (strLen(cand) > 0 && strLen(cand) < len) Cons(cand, a) else a;
+                        continue(pos + chunk, a2)
+                    } else a
+                };
+                continue(chunk / 2, nextAcc)
+            }
         };
         // 3. Shrink individual characters in-place
-        let i = cellNew(0);
-        while (cellGet(i) < len)
-            invariant 0 <= cellGet(i) && cellGet(i) <= len
-            decreases len - cellGet(i)
+        let acc2 = for (idx = 0, acc = acc1)
+            invariant 0 <= idx && idx <= len
+            decreases len - idx
         {
-            let idx = cellGet(i);
-            let ch = intToChar(strByteAt(s, idx));
-            let cands = cellNew(shrinkCharVal(ch));
-            let inner = cellNew(true);
-            while (cellGet(inner)) {
-                match cellGet(cands) {
-                    Nil -> cellSet(inner, false),
-                    Cons(ch2, rest) -> {
-                        cellSet(acc, Cons(stringReplaceByte(s, idx, ch2), cellGet(acc)));
-                        cellSet(cands, rest)
-                    },
-                }
-            };
-            cellSet(i, idx + 1)
+            if (idx >= len) acc
+            else {
+                let ch = intToChar(strByteAt(s, idx));
+                let nextAcc = for (cands = shrinkCharVal(ch), a = acc) {
+                    match cands {
+                        Nil -> a,
+                        Cons(ch2, rest) -> continue(rest, Cons(stringReplaceByte(s, idx, ch2), a)),
+                    }
+                };
+                continue(idx + 1, nextAcc)
+            }
         };
-        listRev(cellGet(acc))
+        listRev(acc2)
     }
 }
 
@@ -746,20 +719,16 @@ verified def shrinkListElems(prefixRev: List a, rest: List a, shrinkElem: a -> L
         Nil -> listRev(acc),
         Cons(h, t) -> {
             let shrunkH = shrinkElem(h);
-            let cur = cellNew(shrunkH);
-            let out = cellNew(acc);
-            let running = cellNew(true);
-            while (cellGet(running)) {
-                match cellGet(cur) {
-                    Nil -> cellSet(running, false),
+            let out = for (cur = shrunkH, acc0 = acc) {
+                match cur {
+                    Nil -> acc0,
                     Cons(h2, more) -> {
                         let rebuilt = listAppend(listRev(prefixRev), Cons(h2, t));
-                        cellSet(out, Cons(rebuilt, cellGet(out)));
-                        cellSet(cur, more)
+                        continue(more, Cons(rebuilt, acc0))
                     },
                 }
             };
-            shrinkListElems(Cons(h, prefixRev), t, shrinkElem, cellGet(out))
+            shrinkListElems(Cons(h, prefixRev), t, shrinkElem, out)
         },
     }
 
@@ -767,30 +736,29 @@ verified def shrinkListWith(xs: List a, shrinkElem: a -> List a): List (List a) 
     let xsLen = len(xs);
     if (xsLen == 0) Nil
     else {
-        let acc = cellNew(Nil);
         // 1. Try Nil immediately
-        cellSet(acc, Cons(Nil, cellGet(acc)));
+        let acc0 = Cons(Nil, Nil);
         // 2. Chunk removals of size xsLen/2, xsLen/4, ..., 1
-        let k = cellNew(xsLen / 2);
-        while (cellGet(k) > 0)
-            invariant 0 <= cellGet(k) && cellGet(k) <= xsLen
-            decreases cellGet(k)
+        let acc1 = for (chunk = xsLen / 2, acc = acc0)
+            invariant 0 <= chunk && chunk <= xsLen
+            decreases chunk
         {
-            let chunk = cellGet(k);
-            let pos = cellNew(0);
-            while (cellGet(pos) <= xsLen - chunk)
-                invariant 0 <= cellGet(pos) && cellGet(pos) <= xsLen
-                decreases xsLen - cellGet(pos)
-            {
-                let cand = listRemoveChunk(xs, cellGet(pos), chunk);
-                if (len(cand) > 0 && len(cand) < xsLen) {
-                    cellSet(acc, Cons(cand, cellGet(acc)))
-                } else ();
-                cellSet(pos, cellGet(pos) + chunk)
-            };
-            cellSet(k, chunk / 2)
+            if (chunk <= 0) acc
+            else {
+                let nextAcc = for (pos = 0, a = acc)
+                    invariant 0 <= pos && pos <= xsLen
+                    decreases xsLen - pos
+                {
+                    if (pos <= xsLen - chunk) {
+                        let cand = listRemoveChunk(xs, pos, chunk);
+                        let a2 = if (len(cand) > 0 && len(cand) < xsLen) Cons(cand, a) else a;
+                        continue(pos + chunk, a2)
+                    } else a
+                };
+                continue(chunk / 2, nextAcc)
+            }
         };
-        let structural = listRev(cellGet(acc));
+        let structural = listRev(acc1);
         // 3. Shrink individual elements in-place
         let elemShrunk = shrinkListElems(Nil, xs, shrinkElem, Nil);
         listAppend(structural, elemShrunk)

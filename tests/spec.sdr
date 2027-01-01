@@ -85,28 +85,22 @@ def main(): Void = {
     // ========================================================================
     let samples = genSamples(genChooseInt(-10, 10), intToI64(12345), 20, 400);
     assertEqInt("choose_count", 400, len(samples));
-    let sawNeg = cellNew(false);
-    let sawZero = cellNew(false);
-    let sawPos = cellNew(false);
-    let allInRange = cellNew(true);
-    let cur = cellNew(samples);
-    let running = cellNew(true);
-    while (cellGet(running)) {
-        match cellGet(cur) {
-            Nil -> cellSet(running, false),
-            Cons(v, rest) -> {
-                if (v < -10 || v > 10) cellSet(allInRange, false) else ();
-                if (v < 0) cellSet(sawNeg, true) else ();
-                if (v == 0) cellSet(sawZero, true) else ();
-                if (v > 0) cellSet(sawPos, true) else ();
-                cellSet(cur, rest)
-            },
+    let (allInRange, sawNeg, sawZero, sawPos) = for (cur = samples, inRange = true, neg = false, zero = false, pos = false) {
+        match cur {
+            Nil -> (inRange, neg, zero, pos),
+            Cons(v, rest) -> continue(
+                rest,
+                inRange && !(v < -10 || v > 10),
+                neg || v < 0,
+                zero || v == 0,
+                pos || v > 0
+            ),
         }
     };
-    assertTrue("choose_in_range", cellGet(allInRange));
-    assertTrue("choose_saw_neg", cellGet(sawNeg));
-    assertTrue("choose_saw_zero", cellGet(sawZero));
-    assertTrue("choose_saw_pos", cellGet(sawPos));
+    assertTrue("choose_in_range", allInRange);
+    assertTrue("choose_saw_neg", sawNeg);
+    assertTrue("choose_saw_zero", sawZero);
+    assertTrue("choose_saw_pos", sawPos);
 
     // Full 32-bit range safety (no Int overflow in span calculation)
     let wideSamples = genSamples(genChooseInt(-2000000000, 2000000000), intToI64(99), 10, 50);
